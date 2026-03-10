@@ -130,7 +130,6 @@ class CodeWriter:
                 drop_whitespace=True,
             ))
             self.file.write("\n")
-        
     
     def line(self):
         """
@@ -160,6 +159,7 @@ class CodeWriter:
                 writer.write_line("return 2+2")
         """
         return _GenericBlock(self, header, footer, indented)
+
 
 class _Line:
     writer:CodeWriter
@@ -201,6 +201,3 @@ class _GenericBlock:
             self.writer.unindent()
         if self.footer is not None:
             self.writer.write_block(self.footer)
-
-
-    
