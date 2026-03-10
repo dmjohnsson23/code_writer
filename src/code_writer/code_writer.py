@@ -1,35 +1,46 @@
 from io import TextIOBase
-from typing import Optional, Union, List
+from typing import Optional, Union, List, Literal, Tuple
 import textwrap
+from .braces import Braces
 
 __all__ = ('CodeWriter',)
 
 class CodeWriter:
     file:TextIOBase
-    """The File that output will be written to"""
+    """The File that output will be written to."""
     default_indent: str
-    """The default string that will be used for an indent"""
+    """The default string that will be used for an indent."""
     max_line_width: int
-    """The maximum allowed line width, for methods which are able to perform wrapping"""
+    """The maximum allowed line width, for methods which are able to perform wrapping."""
 
     _indentation_stack: List[str]
+    _default_braces: Braces
 
-    def __init__(self, file:TextIOBase, default_indent="    ", max_line_width=120):
+    def __init__(self, file:TextIOBase, *, default_indent="    ", max_line_width=120, default_braces="{}"):
         self.file = file
         self.default_indent = default_indent
         self.max_line_width = max_line_width
+        self.default_braces = default_braces
         self._indentation_stack = []
+    
+    @property
+    def default_braces(self):
+        return self._default_braces
+    
+    @default_braces.setter
+    def default_braces(self, value):
+        self._default_braces = Braces.of(value)
 
     def indent(self, levels:int=1, indent:Optional[str]=None):
         """
-        Indent all future output
+        Indent all future output.
         """
         for _ in range(levels):
             self._indentation_stack.append(self.default_indent if indent is None else indent)
     
     def unindent(self, levels:int=1):
         """
-        Unindent all future output
+        Unindent all future output.
         """
         for _ in range(levels):
             self._indentation_stack.pop()
@@ -40,7 +51,7 @@ class CodeWriter:
     
     def write_line(self, line:str=''):
         """
-        Write a line, respecting the current indentation
+        Write a line, respecting the current indentation.
         """
         if line:
             self.file.write(self.current_indentation)
@@ -53,8 +64,8 @@ class CodeWriter:
 
         This is useful for multi-line comments and similar.
 
-        :param block: The text of the block to write
-        :param line_prefix: An optional prefix to apply to each line
+        :param block: The text of the block to write.
+        :param line_prefix: An optional prefix to apply to each line.
         """
         self.file.write(textwrap.indent(block.strip("\n"), self.current_indentation + line_prefix))
         self.file.write("\n")
@@ -66,8 +77,8 @@ class CodeWriter:
 
         This is useful for multi-line comments and similar.
 
-        :param block: The text of the block to write
-        :param line_prefix: An optional prefix to apply to each line
+        :param block: The text of the block to write.
+        :param line_prefix: An optional prefix to apply to each line.
         """
         self.file.write(textwrap.indent(textwrap.dedent(block.strip("\n")), self.current_indentation + line_prefix))
         self.file.write("\n")
@@ -78,8 +89,8 @@ class CodeWriter:
 
         This is useful for multi-line comments and similar.
 
-        :param block: The text of the block to write
-        :param line_prefix: An optional prefix to apply to each line
+        :param block: The text of the block to write.
+        :param line_prefix: An optional prefix to apply to each line.
 
         Example::
 
@@ -111,8 +122,8 @@ class CodeWriter:
         This is useful for multi-line comments and similar, and allows them to be entered as Python 
         triple-quoted strings.
 
-        :param block: The text of the block to write
-        :param line_prefix: An optional prefix to apply to each line
+        :param block: The text of the block to write.
+        :param line_prefix: An optional prefix to apply to each line.
         """
         block = textwrap.dedent(block).strip()
         indentation = self.current_indentation + line_prefix
@@ -135,7 +146,7 @@ class CodeWriter:
         """
         Context manager for writing a single line composed over multiple statements.
 
-        example::
+        Example::
 
             with writer.line() as line:
                 line.write("return ")
@@ -149,9 +160,13 @@ class CodeWriter:
         """
         Context manager that enables writing an indented code block with an optional header and footer.
 
-        :param header: An optional header line that will be written before the block, before indenting
-        :param footer: An optional footer line that will be written after the block, after unindenting
-        :param indented: True to indent the block contents, or a string to specify a custom string to be used for indentation
+        Header and footer both accept multiline statements, allowing indentation styles where the brace appears on a 
+        subsequent line.
+
+        :param header: An optional header line that will be written before the block, before indenting.
+        :param footer: An optional footer line that will be written after the block, after unindenting.
+        :param indented: True to indent the block contents, or a string to specify a custom string to be used for 
+            indentation.
 
         Example::
 
@@ -159,6 +174,48 @@ class CodeWriter:
                 writer.write_line("return 2+2")
         """
         return _GenericBlock(self, header, footer, indented)
+    
+    def indented(self, indented:Union[Literal[True],str]=True):
+        """
+        Context manager that enables writing an indented code block.
+
+        This is an alias for `generic_block` with no header or footer, but maintaining the option for custom 
+        indentation.
+
+        :param indented: True to indent the block contents, or a string to specify a custom string to be used for 
+            indentation.
+
+        Example::
+
+            writer.write_line("def some_func():")
+            with writer.indented():
+                writer.write_line("return 2+2")
+        """
+        return _GenericBlock(self, None, None, indented)
+    
+    def brace_block(self, header:Optional[str]=None, footer:Optional[str]=None, braces=None, indented:Union[bool,str]=True):
+        """
+        Context manager that enables writing an indented code block surrounded by braces.
+
+        This is the same as `generic_block`, but with the automatic addition of braces to the header and footer
+
+        :param header: An optional header line that will be written before the block, before indenting.
+        :param footer: An optional footer line that will be written after the block, after unindenting.
+        :param indented: True to indent the block contents, or a string to specify a custom string to be used for 
+            indentation.
+        :param braces: The strings to use for opening and closing braces. May be either a `Braces` object, or anything 
+            suitable to pass to `Braces.of`.
+
+        Example::
+
+            with writer.brace_block("public int some_func()"):
+                writer.write_line("return 2+2;")
+        """
+        if braces is None:
+            braces = self.default_braces
+        else:
+            braces = Braces.of(braces)
+        return _GenericBlock(self, braces.make_header(header), braces.make_footer(footer), indented)
 
 
 class _Line:

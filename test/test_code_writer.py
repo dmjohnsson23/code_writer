@@ -198,3 +198,11 @@ def test_generic_block_context_manager_with_header_and_footer_custom_indentation
         writer_4space_120.write_line('Line 2')
     
     assert writer_content(writer_4space_120) == "/*\n * Line 1\n * Line 2\n */\n"
+
+
+def test_brace_block(writer_4space_120):
+    with writer_4space_120.brace_block("Stuff"):
+        writer_4space_120.write_line('Line 1')
+        writer_4space_120.write_line('Line 2')
+    
+    assert writer_content(writer_4space_120) == "Stuff{\n    Line 1\n    Line 2\n}\n"
